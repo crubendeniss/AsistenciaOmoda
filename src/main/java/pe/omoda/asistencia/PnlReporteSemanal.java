@@ -32,6 +32,8 @@ public class PnlReporteSemanal extends JPanel {
     private final DefaultTableModel mResumen = Estilo.modelo(COL_RESUMEN, new ArrayList<Object[]>());
     private final DefaultTableModel mDetalle = Estilo.modelo(COL_DETALLE, new ArrayList<Object[]>());
     private List<FilaReporte> detalle = new ArrayList<>();
+    private LocalDate desdeConsultado;
+    private LocalDate hastaConsultado;
     private List<ResumenPersona> resumen = new ArrayList<>();
 
     public PnlReporteSemanal() {
@@ -85,8 +87,15 @@ public class PnlReporteSemanal extends JPanel {
     }
 
     private boolean consultar() {
-        LocalDate desde = Estilo.fecha(spDesde);
-        LocalDate hasta = Estilo.fecha(spHasta);
+        LocalDate desde;
+        LocalDate hasta;
+        try {
+            desde = Estilo.fecha(spDesde);
+            hasta = Estilo.fecha(spHasta);
+        } catch (java.text.ParseException ex) {
+            Estilo.aviso(this, "Ingresa fechas válidas en formato DD/MM/AAAA.");
+            return false;
+        }
         if (hasta.isBefore(desde)) {
             Estilo.aviso(this, "La fecha HASTA no puede ser menor que DESDE.");
             return false;
@@ -97,6 +106,8 @@ public class PnlReporteSemanal extends JPanel {
         }
         try {
             detalle = dao.detalle(desde, hasta);
+            desdeConsultado = desde;
+            hastaConsultado = hasta;
             resumen = dao.resumen(detalle);
             mResumen.setRowCount(0);
             for (ResumenPersona r : resumen) {
@@ -123,8 +134,8 @@ public class PnlReporteSemanal extends JPanel {
             Estilo.aviso(this, "No hay datos en ese rango.");
             return;
         }
-        LocalDate desde = Estilo.fecha(spDesde);
-        LocalDate hasta = Estilo.fecha(spHasta);
+        LocalDate desde = desdeConsultado;
+        LocalDate hasta = hastaConsultado;
         File destino = Estilo.elegirPdf(this, "Asistencia_Semanal_" + desde.toString().replace("-", "") + ".pdf");
         if (destino == null) {
             return;

@@ -9,6 +9,7 @@ import java.io.File;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.text.ParseException;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -51,11 +52,19 @@ public final class Estilo {
     public static JSpinner selectorFecha(LocalDate inicial) {
         Date d = Date.from(inicial.atStartOfDay(ZoneId.systemDefault()).toInstant());
         JSpinner s = new JSpinner(new SpinnerDateModel(d, null, null, Calendar.DAY_OF_MONTH));
-        s.setEditor(new JSpinner.DateEditor(s, "dd/MM/yyyy"));
+        JSpinner.DateEditor editor = new JSpinner.DateEditor(s, "dd/MM/yyyy");
+        editor.getFormat().setLenient(false);
+        editor.getTextField().setFocusLostBehavior(javax.swing.JFormattedTextField.PERSIST);
+        editor.getTextField().setColumns(10);
+        s.setEditor(editor);
         return s;
     }
 
-    public static LocalDate fecha(JSpinner s) {
+    public static LocalDate fecha(JSpinner s) throws ParseException {
+        if (!((JSpinner.DateEditor) s.getEditor()).getTextField().getText().matches("[0-9]{2}/[0-9]{2}/[0-9]{4}")) {
+            throw new ParseException("Usa el formato DD/MM/AAAA.", 0);
+        }
+        s.commitEdit();
         return ((Date) s.getValue()).toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
@@ -85,7 +94,16 @@ public final class Estilo {
         JTable t = new JTable(modelo);
         t.setRowHeight(26);
         t.setFillsViewportHeight(true);
-        t.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+        t.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        t.setAutoCreateRowSorter(true);
+        for (int i = 0; i < t.getColumnCount(); i++) {
+            String nombre = t.getColumnName(i);
+            int ancho = t.getFontMetrics(t.getFont().deriveFont(Font.BOLD)).stringWidth(nombre) + 32;
+            if (nombre.equals("PERSONAL") || nombre.equals("MOTIVO") || nombre.startsWith("OBSERV")) {
+                ancho = Math.max(ancho, 220);
+            }
+            t.getColumnModel().getColumn(i).setPreferredWidth(Math.max(88, ancho));
+        }
         t.setShowGrid(true);
         t.setGridColor(new Color(0xD5DAE5));
 
@@ -127,6 +145,7 @@ public final class Estilo {
                     comp.setBackground(bg);
                     comp.setForeground(Color.BLACK);
                 }
+                setToolTipText(v == null ? null : v.toString());
                 return comp;
             }
         });

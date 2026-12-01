@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<actions>
+    <action>
+        <actionName>run</actionName>
+        <packagings><packaging>jar</packaging></packagings>
+        <goals>
+            <goal>compile</goal>
+            <goal>org.codehaus.mojo:exec-maven-plugin:3.1.0:exec</goal>
+        </goals>
+        <properties>
+            <exec.executable>java</exec.executable>
+            <exec.args>-classpath %classpath pe.omoda.asistencia.Main</exec.args>
+        </properties>
+    </action>
+</actions>
