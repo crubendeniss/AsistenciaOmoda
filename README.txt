@@ -1,14 +1,17 @@
 SISTEMA DE CONTROL DE ASISTENCIA - OMODA Y JAECOO (NetBeans + SQLite)
 
-REQUISITOS: NetBeans 8.2 (o más nuevo) y JDK 8. El código está escrito para Java 8.
+NETBEANS 8.2 CON JDK 8 (ANT, SIN INTERNET)
+1. Descomprime o clona el repositorio completo.
+2. En NetBeans, Archivo > Abrir proyecto. Selecciona la carpeta raíz que
+   contiene build.xml, nbproject y lib.
+3. Pulsa F6 para ejecutar el proyecto Ant. Las bibliotecas se cargan desde lib/.
+4. Para generar el ejecutable, usa Limpiar y construir en NetBeans o ejecuta
+   ant clean jar desde la carpeta raíz con JDK 8.
+5. Abre AsistenciaOmoda-1.0-ejecutable.jar con doble clic si .jar está asociado
+   a Java, o ejecuta: java -jar AsistenciaOmoda-1.0-ejecutable.jar
+   Conserva data/asistenciaomoda.db dentro de la subcarpeta data/ junto al JAR.
 
-CÓMO ABRIRLO EN NETBEANS
-1. Archivo > Abrir proyecto > elige la carpeta AsistenciaOmoda (la que tiene el pom.xml).
-2. Espera a que NetBeans descargue las librerías (necesita internet la primera vez):
-   sqlite-jdbc (base de datos), OpenPDF (PDF) y FlatLaf (diseño).
-3. Clic derecho en el proyecto > Run (o F6).
-
-COMPILAR Y EJECUTAR
+COMPILACIÓN OPCIONAL CON MAVEN
 1. Con JDK 8 actualizado y Maven, ejecuta mvn clean package en la carpeta del pom.xml.
 2. Ejecuta: java -jar target/AsistenciaOmoda-1.0-ejecutable.jar
    También puedes abrir el JAR con doble clic si el sistema tiene la extensión .jar asociada a Java.
