@@ -70,8 +70,9 @@ public class FrmLogin extends JFrame {
     }
 
     private void ingresar() {
+        char[] clave = txtClave.getPassword();
         try {
-            String[] u = dao.validarLogin(txtUsuario.getText().trim(), new String(txtClave.getPassword()));
+            String[] u = dao.validarLogin(txtUsuario.getText().trim(), clave);
             if (u == null) {
                 Estilo.aviso(this, "Usuario o clave incorrectos.");
                 return;
@@ -84,6 +85,8 @@ public class FrmLogin extends JFrame {
             dispose();
         } catch (SQLException ex) {
             Estilo.error(this, ex.getMessage());
+        } finally {
+            java.util.Arrays.fill(clave, '\0');
         }
     }
 }

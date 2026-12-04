@@ -34,6 +34,7 @@ public class PnlReporteDia extends JPanel {
     private final JLabel lblAusencias = contador("AUSENCIAS: 0", new Color(0x2F6FD0));
     private final DefaultTableModel modelo = Estilo.modelo(COLUMNAS, new ArrayList<Object[]>());
     private List<FilaReporte> filas = new ArrayList<>();
+    private LocalDate fechaConsultada;
 
     public PnlReporteDia() {
         setLayout(new BorderLayout(0, 12));
@@ -86,10 +87,11 @@ public class PnlReporteDia extends JPanel {
         return l;
     }
 
-    private void consultar() {
+    private boolean consultar() {
         try {
             LocalDate f = Estilo.fecha(spFecha);
             filas = dao.detalle(f, f);
+            fechaConsultada = f;
             modelo.setRowCount(0);
             int pun = 0, tar = 0, fal = 0, aus = 0;
             for (FilaReporte r : filas) {
@@ -121,18 +123,24 @@ public class PnlReporteDia extends JPanel {
             lblTardanzas.setText("TARDANZAS: " + tar);
             lblFaltas.setText("FALTAS: " + fal);
             lblAusencias.setText("AUSENCIAS: " + aus);
+            return true;
+        } catch (java.text.ParseException ex) {
+            Estilo.aviso(this, "Ingresa una fecha válida en formato DD/MM/AAAA.");
         } catch (SQLException ex) {
             Estilo.error(this, ex.getMessage());
         }
+        return false;
     }
 
     private void exportarPdf() {
-        consultar();
+        if (!consultar()) {
+            return;
+        }
         if (filas.isEmpty()) {
             Estilo.aviso(this, "No hay datos para esa fecha.");
             return;
         }
-        LocalDate f = Estilo.fecha(spFecha);
+        LocalDate f = fechaConsultada;
         File destino = Estilo.elegirPdf(this, "Asistencia_Dia_" + f.toString().replace("-", "") + ".pdf");
         if (destino == null) {
             return;

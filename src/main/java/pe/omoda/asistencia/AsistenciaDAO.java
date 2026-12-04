@@ -41,7 +41,7 @@ public class AsistenciaDAO {
             "           A.NOM_ARE AS AREA,\n" +
             "           T.NOM_TUR AS TURNO,\n" +
             "           T.HOR_ENT AS HORA_PROGRAMADA,\n" +
-            "           P.TIP_PER, P.DIA_DES,\n" +
+            "           P.TIP_PER, P.DIA_DES, P.IDE_EST,\n" +
             "           ((CAST(strftime('%w', d.fecha) AS INTEGER) + 6) % 7) + 1 AS DIA_SEM,\n" +
             "           (SELECT MIN(X.FEC_ASI || ' ' || X.HOR_ASI) FROM ASISTENCIA X\n" +
             "             WHERE X.IDE_PER = P.IDE_PER AND X.FEC_JOR = d.fecha AND X.TIP_ASI = 'INGRESO') AS ING,\n" +
@@ -56,7 +56,6 @@ public class AsistenciaDAO {
             "     CROSS JOIN PERSONAL P\n" +
             "      JOIN AREA A ON P.IDE_ARE = A.IDE_ARE\n" +
             "      JOIN TURNO T ON P.IDE_TUR = T.IDE_TUR\n" +
-            "     WHERE P.IDE_EST = 'ACT'\n" +
             "),\n" +
             "calc AS (\n" +
             "    SELECT base.*,\n" +
@@ -85,23 +84,58 @@ public class AsistenciaDAO {
             "            WHEN PRO = 'DOMINGO' THEN 'DOMINGO PROGRAMADO'\n" +
             "            ELSE '' END AS OBSERVACION\n" +
             "  FROM calc\n" +
-            " WHERE ESP = 1 OR ING IS NOT NULL OR SAL IS NOT NULL\n" +
+            " WHERE (IDE_EST = 'ACT' AND ESP = 1) OR ING IS NOT NULL OR SAL IS NOT NULL\n" +
             " ORDER BY FECHA, AREA, PERSONAL\n";
 
     // ---------------------------------------------------------------- SP_VALIDARLOGIN
     /** Devuelve {codigo, usuario, codRol, rol} o null si el usuario o la clave no coinciden. */
     public String[] validarLogin(String login, String clave) throws SQLException {
-        String sql = "SELECT U.IDE_USU, U.NOM_USU || ' ' || U.APE_USU, R.IDE_ROL, R.NOM_ROL "
-                   + "FROM USUARIO U JOIN ROL R ON U.IDE_ROL = R.IDE_ROL "
-                   + "WHERE UPPER(U.LOG_USU) = UPPER(?) AND U.PAS_USU = ?";   // la clave distingue mayusculas
+        char[] caracteres = clave.toCharArray();
+        try {
+            return validarLogin(login, caracteres);
+        } finally {
+            java.util.Arrays.fill(caracteres, '\0');
+        }
+    }
+
+    public String[] validarLogin(String login, char[] clave) throws SQLException {
+        String sql = "SELECT U.IDE_USU, U.NOM_USU || ' ' || U.APE_USU, R.IDE_ROL, R.NOM_ROL, U.PAS_USU "
+                + "FROM USUARIO U JOIN ROL R ON U.IDE_ROL = R.IDE_ROL "
+                + "WHERE U.LOG_USU = ? COLLATE NOCASE AND U.ACT_USU = 1";
         try (Connection cn = Conexion.getConecta(); PreparedStatement ps = cn.prepareStatement(sql)) {
             ps.setString(1, login);
-            ps.setString(2, clave);
+            String[] datos;
+            String almacenada;
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return new String[]{rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)};
+                if (!rs.next()) {
+                    return null;
                 }
+                datos = new String[]{rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)};
+                almacenada = rs.getString(5);
+            }
+            if (!Claves.coincide(clave, almacenada)) {
                 return null;
+            }
+            String hash = Claves.heredada(almacenada) ? Claves.proteger(clave) : almacenada;
+            if (!hash.equals(almacenada)) {
+                try (PreparedStatement cambio = cn.prepareStatement(
+                        "UPDATE USUARIO SET PAS_USU = ? WHERE IDE_USU = ? AND PAS_USU = ? AND ACT_USU = 1")) {
+                    cambio.setString(1, hash);
+                    cambio.setString(2, datos[0]);
+                    cambio.setString(3, almacenada);
+                    if (cambio.executeUpdate() != 1) {
+                        return null;
+                    }
+                }
+            }
+            try (PreparedStatement activa = cn.prepareStatement("SELECT 1 FROM USUARIO "
+                    + "WHERE IDE_USU = ? AND IDE_ROL = ? AND PAS_USU = ? AND ACT_USU = 1")) {
+                activa.setString(1, datos[0]);
+                activa.setString(2, datos[2]);
+                activa.setString(3, hash);
+                try (ResultSet rs = activa.executeQuery()) {
+                    return rs.next() ? datos : null;
+                }
             }
         }
     }
@@ -183,7 +217,7 @@ public class AsistenciaDAO {
                 + "CASE WHEN P.PLA_HUE IS NULL THEN 'NO' ELSE 'SI' END AS \"HUELLA REGISTRADA\", "
                 + "E.NOM_EST AS ESTADO "
                 + "FROM PERSONAL P JOIN AREA A ON P.IDE_ARE = A.IDE_ARE JOIN TURNO T ON P.IDE_TUR = T.IDE_TUR "
-                + "JOIN ESTADO E ON P.IDE_EST = E.IDE_EST WHERE P.IDE_EST = 'ACT' ORDER BY A.NOM_ARE, P.APE_PER");
+                + "JOIN ESTADO E ON P.IDE_EST = E.IDE_EST ORDER BY A.NOM_ARE, P.APE_PER");
     }
 
     public Tabla listarAusencias() throws SQLException {
@@ -250,6 +284,18 @@ public class AsistenciaDAO {
      */
     public String registrarAsistencia(String per, String usu, String tip, String met, String obs,
                                       LocalDate fec, LocalTime hor) throws SQLException, NegocioException {
+        return guardarMarcacion(per, usu, tip, met, obs, fec, hor, false);
+    }
+
+    String simularAsistencia(String per, String usu, String tip, String met) throws SQLException, NegocioException {
+        if (!"FACIAL".equals(met) && !"HUELLA".equals(met)) {
+            throw new NegocioException("Selecciona un método biométrico para la simulación.");
+        }
+        return guardarMarcacion(per, usu, tip, met, "SIMULACIÓN SIN LECTOR", null, null, true);
+    }
+
+    private String guardarMarcacion(String per, String usu, String tip, String met, String obs,
+                                   LocalDate fec, LocalTime hor, boolean simulacion) throws SQLException, NegocioException {
         if (obs == null || obs.trim().isEmpty()) {
             obs = "REGISTRO AUTOMATICO";
         }
@@ -257,7 +303,7 @@ public class AsistenciaDAO {
             st.execute("BEGIN IMMEDIATE");          // bloquea la escritura para generar el codigo sin choques
             boolean correcto = false;
             try {
-                String mensaje = registrar(cn, per, usu, tip, met, obs, fec, hor);
+                String mensaje = registrar(cn, per, usu, tip, met, obs, fec, hor, simulacion);
                 st.execute("COMMIT");
                 correcto = true;
                 return mensaje;
@@ -274,7 +320,7 @@ public class AsistenciaDAO {
     }
 
     private String registrar(Connection cn, String per, String usu, String tip, String met, String obs,
-                             LocalDate fec, LocalTime hor) throws SQLException, NegocioException {
+                             LocalDate fec, LocalTime hor, boolean simulacion) throws SQLException, NegocioException {
         // Datos del personal y de su turno
         String ent = null, sal = null, ros = null, hue = null;
         try (PreparedStatement ps = cn.prepareStatement("SELECT T.HOR_ENT, T.HOR_SAL, P.PLA_ROS, P.PLA_HUE "
@@ -294,7 +340,7 @@ public class AsistenciaDAO {
         }
 
         String rolUsuario = null;
-        try (PreparedStatement ps = cn.prepareStatement("SELECT IDE_ROL FROM USUARIO WHERE IDE_USU = ?")) {
+        try (PreparedStatement ps = cn.prepareStatement("SELECT IDE_ROL FROM USUARIO WHERE IDE_USU = ? AND ACT_USU = 1")) {
             ps.setString(1, usu);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
@@ -303,7 +349,7 @@ public class AsistenciaDAO {
             }
         }
         if (rolUsuario == null) {
-            throw new NegocioException("EL USUARIO NO EXISTE");
+            throw new NegocioException("EL USUARIO NO EXISTE O ESTÁ INACTIVO");
         }
         if (!tip.equals("INGRESO") && !tip.equals("SALIDA")) {
             throw new NegocioException("EL TIPO DE REGISTRO DEBE SER INGRESO O SALIDA");
@@ -329,7 +375,7 @@ public class AsistenciaDAO {
             if (fec != null || hor != null) {
                 throw new NegocioException("SOLO EL REGISTRO MANUAL PUEDE LLEVAR FECHA Y HORA PROPIAS");
             }
-            if ((met.equals("FACIAL") && ros == null) || (met.equals("HUELLA") && hue == null)) {
+            if (!simulacion && ((met.equals("FACIAL") && ros == null) || (met.equals("HUELLA") && hue == null))) {
                 throw new NegocioException("EL PERSONAL NO TIENE REGISTRADO ESE DATO BIOMETRICO");
             }
             LocalDateTime ahora = LocalDateTime.now().withNano(0);

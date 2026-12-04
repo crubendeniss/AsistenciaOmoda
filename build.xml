@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="AsistenciaOmoda" default="jar" basedir=".">
+    <description>Compila AsistenciaOmoda con JDK 8 y las bibliotecas locales.</description>
+    <import file="nbproject/build-impl.xml"/>
+
+    <target name="jar" depends="compile" description="Genera el JAR ejecutable con sus dependencias.">
+        <property name="jar.staging" location="${build.dir}/AsistenciaOmoda-1.0-ejecutable.jar"/>
+        <property name="jar.excludes" value="META-INF/MANIFEST.MF,META-INF/*.SF,META-INF/*.RSA,META-INF/*.DSA,module-info.class,META-INF/versions/**/module-info.class"/>
+        <delete file="${jar.staging}"/>
+        <jar destfile="${jar.staging}" duplicate="fail" compress="${jar.compress}">
+            <manifest>
+                <attribute name="Main-Class" value="${main.class}"/>
+            </manifest>
+            <fileset dir="${build.classes.dir}"/>
+            <zipfileset src="${file.reference.sqlite-jdbc}" excludes="${jar.excludes}"/>
+            <zipfileset src="${file.reference.openpdf}" excludes="${jar.excludes}"/>
+            <zipfileset src="${file.reference.flatlaf}" excludes="${jar.excludes}"/>
+            <zipfileset src="${file.reference.slf4j-api}" excludes="${jar.excludes}"/>
+            <zipfileset src="${file.reference.slf4j-nop}" excludes="${jar.excludes}"/>
+            <zipfileset src="${file.reference.jsr305}" excludes="${jar.excludes}"/>
+        </jar>
+        <move file="${jar.staging}" tofile="${dist.jar}"/>
+    </target>
+
+    <target name="-post-clean">
+        <delete file="${dist.jar}"/>
+    </target>
+</project>
